@@ -1,0 +1,272 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VideoGenAgent - AI 视频生成工作台</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=4.6">
+    <script src="/static/js/particles.js?v=3.6"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>VideoGenAgent</h1>
+            <p class="subtitle">把分镜脚本、分镜图、分镜视频和最终成片拆开管理的 AI 视频生成工作台</p>
+            <p class="workflow">分镜脚本 -> 分镜图片 -> 分镜视频 -> 合成链路 -> 最终成片</p>
+        </header>
+
+        <main>
+            <section class="config-panel">
+                <h2>配置参数</h2>
+                <div class="config-grid">
+                    <div class="form-group">
+                        <label for="imageProvider">图片提供商</label>
+                        <select id="imageProvider">
+                            <option value="dashscope">DashScope (已实现)</option>
+                            <option value="openai">OpenAI (协议预留)</option>
+                            <option value="gemini">Gemini (协议预留)</option>
+                            <option value="anthropic">Claude (协议预留)</option>
+                            <option value="openai-compatible">OpenAI Compatible (协议预留)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="videoProvider">视频提供商</label>
+                        <select id="videoProvider">
+                            <option value="dashscope">DashScope (已实现)</option>
+                            <option value="openai">OpenAI (协议预留)</option>
+                            <option value="gemini">Gemini (协议预留)</option>
+                            <option value="anthropic">Claude (协议预留)</option>
+                            <option value="openai-compatible">OpenAI Compatible (协议预留)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="imageModel">图片生成模型</label>
+                        <select id="imageModel">
+                            <option value="qwen-image-max">Qwen Image Max (最高质量)</option>
+                            <option value="qwen-image-turbo">Qwen Image Turbo (更快)</option>
+                            <option value="qwen-image-plus">Qwen Image Plus (平衡)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="videoModel">视频生成模型</label>
+                        <select id="videoModel">
+                            <option value="wan2.6-i2v">Wan 2.6 I2V (推荐)</option>
+                            <option value="runway">Runway Gen-2 (协议预留)</option>
+                            <option value="pika">Pika Labs (协议预留)</option>
+                            <option value="luma">Luma AI (协议预留)</option>
+                            <option value="mock">模拟模式 (测试)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="size">图片尺寸</label>
+                        <select id="size">
+                            <option value="1664*928">1664×928 (16:9 横屏)</option>
+                            <option value="1024*1024">1024×1024 (正方形)</option>
+                            <option value="720*1280">720×1280 (9:16 竖屏)</option>
+                            <option value="1280*720">1280×720 (16:9 标准)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="apiKey">Provider API Key (可选)</label>
+                        <input type="password" id="apiKey" placeholder="留空则按当前 provider 使用对应环境变量">
+                    </div>
+                </div>
+            </section>
+
+            <section class="input-panel">
+                <h2>视频需求</h2>
+                <textarea id="promptInput" placeholder="请详细描述你想要生成的视频内容，例如：&#10;&#10;一个赛博朋克风格的城市夜景，霓虹灯闪烁，飞行汽车穿梭其中。镜头从高空俯瞰逐渐推进到街道层面，展现未来都市的繁华与科技感。最后聚焦到一个孤独的行人，雨水打在他的雨衣上。"></textarea>
+                <div class="button-group">
+                    <button id="generateStoryboardBtn" class="btn btn-primary">生成分镜脚本</button>
+                    <button id="generateImagesBtn" class="btn btn-secondary hidden">生成分镜图片</button>
+                    <button id="generateVideosBtn" class="btn btn-secondary hidden">生成分镜视频</button>
+                    <button id="composeVideoBtn" class="btn btn-primary hidden">合成完整视频</button>
+                </div>
+            </section>
+
+            <section id="progressSection" class="progress-section hidden">
+                <div class="progress-header">
+                    <div>
+                        <h2>当前执行进度</h2>
+                        <p id="progressText" class="progress-headline">准备中...</p>
+                    </div>
+                    <div class="progress-meta">
+                        <span id="progressStageTag" class="progress-stage-tag">未开始</span>
+                        <span id="progressPercent">0%</span>
+                    </div>
+                </div>
+                <div class="progress-bar">
+                    <div id="progressFill" class="progress-fill"></div>
+                </div>
+                <p id="progressDetail" class="progress-detail">等待操作</p>
+            </section>
+
+            <section id="workflowSection" class="workflow-section hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>流程拆分视图</h2>
+                        <p class="section-subtitle">每个阶段单独展示与保存，方便你分别查看图片、分镜视频和最终合成结果。</p>
+                    </div>
+                </div>
+                <div class="workflow-stages">
+                    <div class="workflow-stage pending" data-stage="storyboard">
+                        <div class="workflow-stage-icon">01</div>
+                        <div class="workflow-stage-content">
+                            <div class="workflow-stage-title">分镜脚本</div>
+                            <div class="workflow-stage-status">未开始</div>
+                        </div>
+                    </div>
+                    <div class="workflow-arrow">-></div>
+                    <div class="workflow-stage pending" data-stage="images">
+                        <div class="workflow-stage-icon">02</div>
+                        <div class="workflow-stage-content">
+                            <div class="workflow-stage-title">分镜图片</div>
+                            <div class="workflow-stage-status">未开始</div>
+                        </div>
+                    </div>
+                    <div class="workflow-arrow">-></div>
+                    <div class="workflow-stage pending" data-stage="videos">
+                        <div class="workflow-stage-icon">03</div>
+                        <div class="workflow-stage-content">
+                            <div class="workflow-stage-title">分镜视频</div>
+                            <div class="workflow-stage-status">未开始</div>
+                        </div>
+                    </div>
+                    <div class="workflow-arrow">-></div>
+                    <div class="workflow-stage pending" data-stage="compose">
+                        <div class="workflow-stage-icon">04</div>
+                        <div class="workflow-stage-content">
+                            <div class="workflow-stage-title">合成成片</div>
+                            <div class="workflow-stage-status">未开始</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="storyboardSection" class="result-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>分镜脚本与素材状态</h2>
+                        <p id="storyboardSummary" class="section-subtitle">生成分镜后，这里会同步显示每个镜头的图片状态和视频状态。</p>
+                    </div>
+                    <div class="section-actions">
+                        <button id="exportJsonBtn" class="btn btn-secondary btn-sm">导出 JSON</button>
+                    </div>
+                </div>
+                <div id="storyboardContent" class="storyboard-grid"></div>
+            </section>
+
+            <section id="imagesSection" class="result-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>分镜图片生成区</h2>
+                        <p id="imageSummary" class="section-subtitle">这里专门承接分镜图，生成中和已完成的图片都会实时展示。</p>
+                    </div>
+                    <div class="image-stats">
+                        <span id="imageStats">已生成 0/0 张图片</span>
+                    </div>
+                </div>
+                <div id="imagesContent" class="images-grid"></div>
+            </section>
+
+            <section id="videosSection" class="result-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>分镜视频生成区</h2>
+                        <p id="videoSummary" class="section-subtitle">每个镜头生成视频后都可以单独回看，左侧预览区会突出显示当前完成的视频。</p>
+                    </div>
+                    <div class="video-stats">
+                        <span id="videoStats">已生成 0/0 个视频</span>
+                    </div>
+                </div>
+                <div class="preview-stage">
+                    <div class="preview-frame">
+                        <div class="preview-frame-header">
+                            <div>
+                                <h3>当前完成视频</h3>
+                                <p id="selectedVideoMeta" class="frame-meta">请选择一个已生成的分镜视频</p>
+                            </div>
+                            <span id="selectedVideoBadge" class="preview-badge">待选择</span>
+                        </div>
+                        <div id="selectedVideoFrame" class="media-stage-frame"></div>
+                    </div>
+                </div>
+                <div id="videosContent" class="videos-grid"></div>
+            </section>
+
+            <section id="composeChainSection" class="result-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>最终合成链路</h2>
+                        <p id="composeSummary" class="section-subtitle">分镜视频会按顺序写入合成链路，链路数据会单独保存，方便继续拼接与导出。</p>
+                    </div>
+                    <div class="compose-stats">
+                        <span id="composeStatus" class="storage-badge">待合成</span>
+                    </div>
+                </div>
+                <div id="composeChainContent" class="compose-chain"></div>
+            </section>
+
+            <section id="finalVideoSection" class="result-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>完成视频与合成成片</h2>
+                        <p id="deliverySummary" class="section-subtitle">上半部分承接已完成的分镜视频，下半部分用于展示最终合成完成的视频。</p>
+                    </div>
+                    <div>
+                        <span id="storageBadge" class="storage-badge">链路未保存</span>
+                    </div>
+                </div>
+                <div class="delivery-grid">
+                    <div class="delivery-frame">
+                        <div class="delivery-frame-header">
+                            <div>
+                                <h3>已完成分镜视频</h3>
+                                <p id="completedVideosMeta" class="frame-meta">尚未生成分镜视频</p>
+                            </div>
+                        </div>
+                        <div id="completedVideosFrame" class="media-stage-frame compact"></div>
+                        <div id="completedVideosList" class="completed-videos-list"></div>
+                    </div>
+                    <div class="delivery-frame">
+                        <div class="delivery-frame-header">
+                            <div>
+                                <h3>合成完成视频</h3>
+                                <p id="finalVideoMeta" class="frame-meta">尚未进入合成阶段</p>
+                            </div>
+                        </div>
+                        <div id="finalCompositionFrame" class="media-stage-frame final"></div>
+                        <div class="video-actions">
+                            <button id="downloadBtn" class="btn btn-primary">下载视频</button>
+                            <button id="shareBtn" class="btn btn-secondary">复制分享链接</button>
+                            <button id="restartBtn" class="btn btn-secondary">重新生成</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>Powered by Qwen Image, Wan I2V and the VideoGenAgent workflow.</p>
+        </footer>
+    </div>
+
+    <div id="videoPreviewModal" class="video-modal hidden">
+        <div id="videoPreviewBackdrop" class="video-modal-backdrop"></div>
+        <div class="video-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="videoPreviewTitle">
+            <button id="videoPreviewClose" class="video-modal-close" type="button" aria-label="关闭预览">×</button>
+            <div class="video-modal-header">
+                <div>
+                    <h3 id="videoPreviewTitle">视频预览</h3>
+                    <p id="videoPreviewMeta" class="frame-meta">点击任意分镜视频可在这里大屏播放</p>
+                </div>
+            </div>
+            <div class="video-modal-player">
+                <video id="videoPreviewPlayer" controls playsinline preload="metadata"></video>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js?v=4.6"></script>
+</body>
+</html>

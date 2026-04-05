@@ -1,0 +1,10 @@
+.pycache/
+__pycache__/
+*.pyc
+
+.vscode/
+
+web/outputs/
+web/static/generated/
+
+.DS_Store
